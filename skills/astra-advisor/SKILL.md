@@ -63,6 +63,8 @@ python "~/.agents/skills/astra-advisor/scripts/ask_astra.py" `
   - `sharpen` — pair with `--mode advisor` to turn a vague request into a deeper experiment-driven prompt
   - `no-prose` — pair with `--mode review` to audit agent-facing prompts/docs/skills and replace enforceable rules with code/tests
   - `attack-the-premise` — pair with `--mode debug` or `--mode arch` after 2+ failed fixes sharing a premise
+  - `correct` — pair with `--mode review` or `--mode arch` for periodic repo-wide recurring mistake-class sweeps
+  - `reframe` — pair with `--mode advisor` when entering an unfamiliar domain to map expert terminology and neighboring fields
 - `--effort`: `low` | `medium` | `high` (default) | `xhigh` (use `xhigh` only for genuinely hard proofs/bugs)
 - `--cwd <dir>`: workspace root Astra can inspect read-only
 - `--file <path>`: repeatable priority file hints

@@ -14,6 +14,8 @@ Every skill in this repository was selected through live dual-model A/B evaluati
 | **`sharpen`** | On-demand (`disable-model-invocation: true`) | Makes an under-specified task deeper (not bigger): identifies raw source material, domain methods, and objective proof, then rewrites the prompt to settle experimental choices by prototype. | Adapted from `cursor/plugins/pstack` |
 | **`no-prose`** | On-demand (`disable-model-invocation: true`) | Audits agent-facing prose (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, prompts, skills), replaces mechanically enforceable claims with types/lints/tests, and prunes surviving text via blinded ablation. | Adapted from `cursor/plugins/pstack` |
 | **`attack-the-premise`** | On-demand (`disable-model-invocation: true`) | Stuck-debugging reset: after 2+ failed fixes sharing one assumption, forces writing down and testing the shared premise before editing again. | Adapted from `cursor/plugins/pstack` |
+| **`correct`** | On-demand (`disable-model-invocation: true`) | Periodic repo-wide hygiene sweep: groups recurring agent mistakes into classes and eliminates them at the highest level (architecture → types/lints → tests → docs last). | Adapted from `cursor/plugins/pstack` |
+| **`reframe`** | On-demand (`disable-model-invocation: true`) | Domain-vocabulary reframing: teaches expert terms for what you are building, maps analogies from neighboring fields, and rewrites the task description with precise terminology. | Adapted from `cursor/plugins/pstack` |
 
 ## Installation
 
@@ -67,4 +69,4 @@ All skills tagged `disable-model-invocation: true` stay out of the auto-injected
 
 ## Attribution
 
-- `sharpen`, `no-prose`, `attack-the-premise`, and the verification-ladder / 7-question checklist structure inside `challenge` and `measure` were inspired by and adapted from [`cursor/plugins/pstack/skills`](https://github.com/cursor/plugins/tree/main/pstack/skills), with Cursor-specific lock-in removed and wording refined from live dual-model A/B testing.
+- `sharpen`, `no-prose`, `attack-the-premise`, `correct`, `reframe`, and the verification-ladder / 7-question checklist structure inside `challenge` and `measure` were inspired by and adapted from [`cursor/plugins/pstack/skills`](https://github.com/cursor/plugins/tree/main/pstack/skills), with Cursor-specific lock-in removed and wording refined from live dual-model A/B testing.

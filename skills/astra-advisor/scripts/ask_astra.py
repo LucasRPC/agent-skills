@@ -148,7 +148,7 @@ def main() -> int:
     parser.add_argument("--file", action="append", default=[], dest="files", help="Priority file path(s) to inspect")
     parser.add_argument(
         "--skill", action="append", default=[], dest="skills",
-        help="Optional on-demand skill name(s) from ~/.agents/skills/ (e.g. challenge, measure, sharpen, no-prose, attack-the-premise)",
+        help="Optional on-demand skill name(s) from ~/.agents/skills/ (e.g. challenge, measure, sharpen, no-prose, attack-the-premise, correct, reframe)",
     )
     parser.add_argument("--git-diff", nargs="?", const="HEAD~1..HEAD", default=None, help="Include git diff ref (use HEAD for uncommitted diff)")
     parser.add_argument("--timeout", type=int, default=240, help="Hard timeout in seconds (default: 240)")

@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -138,6 +139,67 @@ def _build_prompt(
     return "\n\n".join(sections) + "\n"
 
 
+def _kill_process_tree(proc: subprocess.Popen[str]) -> None:
+    """Terminate the full process tree so Windows .cmd wrappers never leave child processes holding pipes open."""
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                capture_output=True,
+                timeout=5,
+                check=False,
+            )
+        except Exception:
+            pass
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except Exception:
+            pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+
+
+def _run_codex_with_tree_timeout(cmd: list[str], *, prompt: str, timeout: int) -> tuple[int, str, str, bool]:
+    """Run Codex and guarantee hard tree-kill at `timeout` seconds without hanging on inherited pipe handles."""
+    popen_kw: dict[str, object] = {
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+    }
+    if os.name == "nt":
+        popen_kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        popen_kw["start_new_session"] = True
+
+    proc = subprocess.Popen(cmd, **popen_kw)  # type: ignore[arg-type]
+    timed_out = False
+    stdout_s = ""
+    stderr_s = ""
+    try:
+        stdout_s, stderr_s = proc.communicate(input=prompt, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        _kill_process_tree(proc)
+        # Bounded drain after tree kill so a stubborn handle can never block past a couple seconds.
+        try:
+            tail_out, tail_err = proc.communicate(timeout=3)
+            stdout_s = (exc.output or "") + (tail_out or "") if isinstance(exc.output, str) else (tail_out or "")
+            stderr_s = (exc.stderr or "") + (tail_err or "") if isinstance(exc.stderr, str) else (tail_err or "")
+        except Exception:
+            stdout_s = exc.output if isinstance(exc.output, str) else ""
+            stderr_s = exc.stderr if isinstance(exc.stderr, str) else ""
+    rc = 124 if timed_out else (proc.returncode if proc.returncode is not None else 1)
+    return rc, stdout_s, stderr_s, timed_out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Ask Codex (gpt-6.3-astra) in supervised read-only mode.")
     parser.add_argument("question", nargs="?", default="", help="Prompt/question for Astra (or pipe via stdin)")
@@ -198,19 +260,11 @@ def main() -> int:
             cmd.append("--ignore-user-config")
         cmd.append("-")
 
-        try:
-            proc = subprocess.run(
-                cmd,
-                input=prompt,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=args.timeout,
-            )
-        except subprocess.TimeoutExpired:
-            print(f"Error: Astra timed out after {args.timeout}s.", file=sys.stderr)
-            return 124
+        rc, stdout_s, stderr_s, timed_out = _run_codex_with_tree_timeout(
+            cmd,
+            prompt=prompt,
+            timeout=args.timeout,
+        )
 
         elapsed = round(time.perf_counter() - t0, 2)
         reply = out_path.read_text(encoding="utf-8", errors="replace").strip() if out_path.is_file() else ""
@@ -222,17 +276,24 @@ def main() -> int:
                 "mode": args.mode,
                 "skills": args.skills,
                 "cwd": str(cwd),
-                "returncode": proc.returncode,
+                "returncode": rc,
+                "timed_out": timed_out,
                 "elapsed_s": elapsed,
                 "reply": reply,
-                "stderr_tail": (proc.stderr or "")[-1200:],
+                "stderr_tail": (stderr_s or "")[-1200:],
             }
             Path(args.json_out).write_text(json.dumps(receipt, indent=2), encoding="utf-8")
 
-        if proc.returncode != 0 and not reply:
-            print(f"Error: codex exec failed (rc={proc.returncode}, {elapsed}s):", file=sys.stderr)
-            print((proc.stderr or proc.stdout or "")[-2000:], file=sys.stderr)
-            return proc.returncode or 1
+        if timed_out:
+            print(f"Error: Astra timed out after {args.timeout}s (process tree terminated).", file=sys.stderr)
+            if stderr_s.strip():
+                print(stderr_s[-1200:], file=sys.stderr)
+            return 124
+
+        if rc != 0 and not reply:
+            print(f"Error: codex exec failed (rc={rc}, {elapsed}s):", file=sys.stderr)
+            print((stderr_s or stdout_s or "")[-2000:], file=sys.stderr)
+            return rc or 1
 
         skill_tag = f" | skills={','.join(args.skills)}" if args.skills else ""
         print(f"--- ASTRA ({args.model} | effort={args.effort} | mode={args.mode}{skill_tag} | {elapsed}s | sandbox=read-only) ---")
